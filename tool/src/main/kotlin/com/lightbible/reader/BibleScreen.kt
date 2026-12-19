@@ -18,16 +18,21 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
@@ -36,12 +41,12 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.lightbible.reader.data.BibleRepository
-import com.lightbible.reader.data.Book
 import com.lightbible.reader.data.ESV_BOOKS
 import com.lightbible.reader.data.Passage
 import com.lightbible.reader.data.ReadingLocation
 import com.lightbible.reader.data.Translation
 import com.lightbible.reader.data.isOnlineOnlyTranslation
+import com.lightbible.reader.data.nearestVerse
 import com.lightbible.reader.data.translationAbbreviation
 import com.thelightphone.sdk.InitialScreen
 import com.thelightphone.sdk.LightScreen
@@ -64,6 +69,9 @@ import com.thelightphone.sdk.ui.LightTopBar
 import com.thelightphone.sdk.ui.LightTopBarCenter
 import com.thelightphone.sdk.ui.gridUnitsAsDp
 import com.thelightphone.sdk.ui.lightClickable
+import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 
 @InitialScreen
 class BibleScreen(activity: SealedLightActivity) : LightScreen<Unit, BibleViewModel>(activity) {
@@ -88,7 +96,7 @@ class BibleScreen(activity: SealedLightActivity) : LightScreen<Unit, BibleViewMo
                     chapter = state.location.chapter,
                     version = translationAbbreviation(state.location.translationId),
                     onPassage = {
-                        navigateTo({ BooksScreen(it, viewModel, state.books, state.location.translationId) }) { location -> viewModel.open(location) }
+                        navigateTo({ BooksScreen(it, viewModel, state.books, state.location) }) { verse -> viewModel.goToVerse(verse) }
                     }.takeIf { state.books.isNotEmpty() && !state.loading },
                     onVersion = { navigateTo({ TranslationsScreen(it, viewModel) }) }.takeIf { state.ready },
                     onPrevious = viewModel.adjacentChapter(-1)?.takeIf { !state.loading }?.let { { viewModel.open(it) } },
@@ -113,7 +121,7 @@ class BibleScreen(activity: SealedLightActivity) : LightScreen<Unit, BibleViewMo
                         state.loading -> Message("Loading chapter…")
                         state.error != null -> LightScrollView(Modifier.fillMaxSize()) {
                             Message(state.error!!)
-                            Action("Retry", enabled = state.ready) { viewModel.open(state.location) }
+                            Action("Retry", enabled = state.ready) { viewModel.open(state.location, state.targetVerse) }
                             Action("Choose translation", enabled = state.ready) {
                                 navigateTo({ TranslationsScreen(it, viewModel) })
                             }
@@ -126,7 +134,7 @@ class BibleScreen(activity: SealedLightActivity) : LightScreen<Unit, BibleViewMo
                                     LocalDensity provides Density(density.density, density.fontScale * scale),
                                     LocalLayoutDirection provides if (passage.translation.textDirection == "rtl") LayoutDirection.Rtl else LayoutDirection.Ltr,
                                 ) {
-                                    PassageText(passage, scrollFor(state.location))
+                                    PassageText(passage, state.targetVerse, scrollFor(state.location))
                                 }
                             }
                         }
@@ -137,14 +145,28 @@ class BibleScreen(activity: SealedLightActivity) : LightScreen<Unit, BibleViewMo
     }
 
     @Composable
-    private fun PassageText(passage: Passage, scrollState: ScrollState) {
+    private fun PassageText(passage: Passage, target: Int?, scrollState: ScrollState) {
+        val offsets = remember { mutableStateMapOf<Int, Int>() }
+        LaunchedEffect(target) {
+            if (target == null) return@LaunchedEffect
+            val verse = nearestVerse(passage.verses, target)
+            val offset = if (verse == null) 0 else snapshotFlow { offsets[verse] }.filterNotNull().first()
+            scrollState.scrollTo(offset)
+            viewModel.targetReached()
+        }
         LightScrollView(Modifier.fillMaxSize(), scrollState = scrollState) {
             passage.verses.forEach { verse ->
-                LightText(
-                    text = if (verse.number == null) verse.text else "${verse.number}  ${verse.text}",
-                    variant = if (verse.number == null) LightTextVariant.Heading else LightTextVariant.Copy,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                )
+                val number = verse.number
+                if (number == null) {
+                    LightText(verse.text, LightTextVariant.Heading, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp))
+                } else {
+                    LightText(
+                        "$number  ${verse.text}", LightTextVariant.Copy,
+                        Modifier.fillMaxWidth()
+                            .onPlaced { offsets[number] = it.positionInParent().y.roundToInt() }
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
+                }
             }
             passage.copyright?.let { Message(it) }
         }
@@ -199,32 +221,8 @@ private fun Modifier.barAction(onClick: (() -> Unit)?, label: String): Modifier 
     lightClickable(enabled = onClick != null, onClickLabel = label, role = Role.Button) { onClick?.invoke() }
 
 // Child screens borrow the root reader's model; only the root owns its lifetime.
-private abstract class BibleChild<R>(activity: SealedLightActivity, protected val model: BibleViewModel) : SimpleLightScreen<R>(activity) {
+internal abstract class BibleChild<R>(activity: SealedLightActivity, protected val model: BibleViewModel) : SimpleLightScreen<R>(activity) {
     override fun onAppPause() { model.onAppPause() }
-}
-
-private class BooksScreen(activity: SealedLightActivity, model: BibleViewModel, private val books: List<Book>, private val translation: String) : BibleChild<ReadingLocation>(activity, model) {
-    @Composable
-    override fun Content() = Page("Books", onBack = { goBack() }) {
-        LazyColumn(Modifier.weight(1f)) {
-            items(books, key = { it.id }) { book ->
-                Action(book.name) {
-                    navigateTo({ ChaptersScreen(it, model, book) }) { chapter -> goBack(ReadingLocation(translation, book.id, chapter)) }
-                }
-            }
-        }
-    }
-}
-
-private class ChaptersScreen(activity: SealedLightActivity, model: BibleViewModel, private val book: Book) : BibleChild<Int>(activity, model) {
-    @Composable
-    override fun Content() = Page(book.name, onBack = { goBack() }) {
-        LazyColumn(Modifier.weight(1f)) {
-            items((book.firstChapterNumber..book.lastChapterNumber).toList()) { chapter ->
-                Action("Chapter $chapter") { goBack(chapter) }
-            }
-        }
-    }
 }
 
 private class TranslationsScreen(activity: SealedLightActivity, model: BibleViewModel) : BibleChild<Unit>(activity, model) {
@@ -359,13 +357,13 @@ private class AboutScreen(activity: SealedLightActivity, model: BibleViewModel) 
 }
 
 @Composable
-private fun BibleTheme(content: @Composable () -> Unit) {
+internal fun BibleTheme(content: @Composable () -> Unit) {
     val colors by LightThemeController.colors.collectAsState()
     LightTheme(colors = colors, content = content)
 }
 
 @Composable
-private fun Page(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) = BibleTheme {
+internal fun Page(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) = BibleTheme {
     Column(Modifier.fillMaxSize().background(LightThemeTokens.colors.background)) {
         LightTopBar(
             leftButton = LightBarButton.LightIcon(LightIcons.BACK, contentDescription = "Back", onClick = onBack),
@@ -376,12 +374,12 @@ private fun Page(title: String, onBack: () -> Unit, content: @Composable ColumnS
 }
 
 @Composable
-private fun Message(text: String) = LightText(text, LightTextVariant.Detail, Modifier.padding(16.dp))
+internal fun Message(text: String) = LightText(text, LightTextVariant.Detail, Modifier.padding(16.dp))
 
 @Composable
-private fun Action(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun Action(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, underline: Boolean = false, onClick: () -> Unit) {
     LightText(
-        text = text, variant = LightTextVariant.Copy, lighten = !enabled,
+        text = text, variant = LightTextVariant.Copy, lighten = !enabled, underline = underline,
         modifier = modifier.fillMaxWidth().heightIn(min = 48.dp)
             .lightClickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
     )

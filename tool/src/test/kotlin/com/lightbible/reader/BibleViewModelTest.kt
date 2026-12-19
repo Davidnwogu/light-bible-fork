@@ -80,6 +80,36 @@ class BibleViewModelTest {
         }
     }
 
+    @Test
+    fun verseTargetWaitsForItsChapterAndClearsOnceReached() = runBlocking {
+        withReader { create ->
+            val model = create(::response)
+            model.awaitPassage("GEN", 1)
+            model.open(ReadingLocation("eng_kjv", "REV", 3), 20)
+            model.awaitPassage("REV", 3)
+            assertEquals(20, model.state.value.targetVerse)
+            model.targetReached()
+            assertNull(model.state.value.targetVerse)
+            model.goToVerse(5)
+            assertEquals(5, model.state.value.targetVerse)
+            // Ordinary navigation drops a target that was never reached.
+            model.open(ReadingLocation("eng_kjv", "GEN", 1))
+            model.awaitPassage("GEN", 1)
+            assertNull(model.state.value.targetVerse)
+        }
+    }
+
+    @Test
+    fun verseTargetIsDroppedWhenItsChapterDoesNotExist() = runBlocking {
+        withReader { create ->
+            val model = create(::response)
+            model.awaitPassage("GEN", 1)
+            model.open(ReadingLocation("eng_kjv", "REV", 99), 7)
+            model.awaitPassage("REV", 3)
+            assertNull(model.state.value.targetVerse)
+        }
+    }
+
     private suspend fun BibleViewModel.awaitPassage(book: String, chapter: Int) {
         withTimeout(10_000) {
             state.first { !it.loading && it.passage?.book?.id == book && it.passage.number == chapter }

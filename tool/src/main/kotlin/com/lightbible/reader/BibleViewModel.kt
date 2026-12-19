@@ -46,6 +46,8 @@ data class BibleState(
     val downloading: String? = null,
     val progress: Pair<Int, Int> = 0 to 0,
     val downloadMessage: String? = null,
+    /** Verse to scroll to once its chapter is on screen. */
+    val targetVerse: Int? = null,
 )
 
 class BibleViewModel(
@@ -76,12 +78,12 @@ class BibleViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                mutableState.update { it.copy(loading = false, error = "Could not open saved settings. Close and reopen Bible.") }
+                mutableState.update { it.copy(loading = false, error = "Could not open saved settings. Close and reopen Bible Fork.") }
             }
         }
     }
 
-    fun open(location: ReadingLocation) {
+    fun open(location: ReadingLocation, verse: Int? = null) {
         // Reading takes priority over a foreground bulk download's repository lock.
         cancelDownload()
         readingJob?.cancel()
@@ -89,13 +91,14 @@ class BibleViewModel(
             // Keep the reading position when retiring a previously available edition.
             val supportedLocation = if (location.translationId in translationAbbreviations) location
                 else location.copy(translationId = DEFAULT_TRANSLATION_ID)
-            mutableState.update { it.copy(location = supportedLocation, loading = true, error = null, passage = null, books = emptyList()) }
+            mutableState.update { it.copy(location = supportedLocation, loading = true, error = null, passage = null, books = emptyList(), targetVerse = verse) }
             try {
                 val books = withContext(Dispatchers.IO) { repository.books(supportedLocation.translationId) }
                 val book = books.find { it.id == location.bookId } ?: books.firstOrNull()
                     ?: error("No books available")
                 val resolved = supportedLocation.copy(bookId = book.id, chapter = location.chapter.coerceIn(book.firstChapterNumber, book.lastChapterNumber))
-                mutableState.update { it.copy(location = resolved, books = books) }
+                val found = resolved.bookId == location.bookId && resolved.chapter == location.chapter
+                mutableState.update { it.copy(location = resolved, books = books, targetVerse = it.targetVerse.takeIf { found }) }
                 val passage = withContext(Dispatchers.IO) { repository.chapter(resolved) }
                 preferences.edit {
                     it[TRANSLATION] = resolved.translationId
@@ -112,6 +115,12 @@ class BibleViewModel(
             }
         }
     }
+
+    fun openChapter(bookId: String, chapter: Int) = open(state.value.location.copy(bookId = bookId, chapter = chapter))
+
+    fun goToVerse(verse: Int) = mutableState.update { it.copy(targetVerse = verse) }
+
+    fun targetReached() = mutableState.update { it.copy(targetVerse = null) }
 
     fun adjacentChapter(direction: Int): ReadingLocation? {
         val current = state.value
