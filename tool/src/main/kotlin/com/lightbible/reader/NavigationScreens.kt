@@ -1,5 +1,6 @@
 package com.lightbible.reader
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -18,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.lightbible.reader.data.Book
@@ -30,6 +32,7 @@ import com.thelightphone.sdk.ui.LightIcons
 import com.thelightphone.sdk.ui.LightScrollView
 import com.thelightphone.sdk.ui.LightText
 import com.thelightphone.sdk.ui.LightTextVariant
+import com.thelightphone.sdk.ui.LightThemeTokens
 import com.thelightphone.sdk.ui.gridUnitsAsDp
 import com.thelightphone.sdk.ui.lightClickable
 
@@ -107,6 +110,7 @@ private class VersesScreen(
     @Composable
     override fun Content() {
         val state by model.state.collectAsState()
+        val marks by model.marks.collectAsState()
         Page("${book.name} $chapter", onBack = { goBack() }) {
             val passage = state.passage
             when {
@@ -118,6 +122,7 @@ private class VersesScreen(
                 else -> NumberGrid(
                     numbers = passage.verses.mapNotNull { it.number }.distinct(),
                     label = "Verse",
+                    shaded = marks.keys.filter { it.book == book.id && it.chapter == chapter }.map { it.verse }.toSet(),
                 ) { goBack(it) }
             }
         }
@@ -129,6 +134,7 @@ private fun ColumnScope.NumberGrid(
     numbers: List<Int>,
     label: String,
     underlined: Int? = null,
+    shaded: Set<Int> = emptySet(),
     onPick: (Int) -> Unit,
 ) {
     LightScrollView(Modifier.weight(1f).padding(start = 1f.gridUnitsAsDp())) {
@@ -137,6 +143,7 @@ private fun ColumnScope.NumberGrid(
                 row.forEach { number ->
                     Box(
                         Modifier.weight(1f).height(3.5f.gridUnitsAsDp()).padding(1.dp)
+                            .background(if (number in shaded) highlightColor() else Color.Transparent)
                             .lightClickable(role = Role.Button, onClickLabel = "$label $number") { onPick(number) },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -148,3 +155,6 @@ private fun ColumnScope.NumberGrid(
         }
     }
 }
+
+@Composable
+internal fun highlightColor(): Color = LightThemeTokens.colors.content.copy(alpha = 0.22f)

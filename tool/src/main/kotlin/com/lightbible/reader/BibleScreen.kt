@@ -30,6 +30,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
@@ -41,10 +42,11 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.lightbible.reader.data.BibleRepository
-import com.lightbible.reader.data.ESV_BOOKS
+import com.lightbible.reader.data.MarkStore
 import com.lightbible.reader.data.Passage
 import com.lightbible.reader.data.ReadingLocation
 import com.lightbible.reader.data.Translation
+import com.lightbible.reader.data.VerseRef
 import com.lightbible.reader.data.isOnlineOnlyTranslation
 import com.lightbible.reader.data.nearestVerse
 import com.lightbible.reader.data.translationAbbreviation
@@ -76,7 +78,9 @@ import kotlinx.coroutines.flow.first
 @InitialScreen
 class BibleScreen(activity: SealedLightActivity) : LightScreen<Unit, BibleViewModel>(activity) {
     override val viewModelClass = BibleViewModel::class.java
-    override fun createViewModel() = BibleViewModel(BibleRepository(lightContext.filesDir), lightContext.dataStore)
+    override fun createViewModel() = BibleViewModel(
+        BibleRepository(lightContext.filesDir), lightContext.dataStore, MarkStore(lightContext.filesDir),
+    )
 
     // Kept here because another screen on top removes this one from composition, and its scroll position.
     private var scroll = ReadingLocation("", "", 0) to ScrollState(0)
@@ -92,7 +96,7 @@ class BibleScreen(activity: SealedLightActivity) : LightScreen<Unit, BibleViewMo
         BibleTheme {
             Column(Modifier.fillMaxSize().background(LightThemeTokens.colors.background)) {
                 ReaderBar(
-                    book = state.passage?.book?.name ?: ESV_BOOKS.find { it.id == state.location.bookId }?.name.orEmpty(),
+                    book = state.passage?.book?.name ?: bookName(state.location.bookId),
                     chapter = state.location.chapter,
                     version = translationAbbreviation(state.location.translationId),
                     onPassage = {
@@ -146,6 +150,7 @@ class BibleScreen(activity: SealedLightActivity) : LightScreen<Unit, BibleViewMo
 
     @Composable
     private fun PassageText(passage: Passage, target: Int?, scrollState: ScrollState) {
+        val marks by viewModel.marks.collectAsState()
         val offsets = remember { mutableStateMapOf<Int, Int>() }
         LaunchedEffect(target) {
             if (target == null) return@LaunchedEffect
@@ -160,12 +165,20 @@ class BibleScreen(activity: SealedLightActivity) : LightScreen<Unit, BibleViewMo
                 if (number == null) {
                     LightText(verse.text, LightTextVariant.Heading, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp))
                 } else {
-                    LightText(
-                        "$number  ${verse.text}", LightTextVariant.Copy,
+                    val ref = VerseRef(passage.book.id, passage.number, number)
+                    val mark = marks[ref]
+                    Column(
                         Modifier.fillMaxWidth()
                             .onPlaced { offsets[number] = it.positionInParent().y.roundToInt() }
+                            .background(if (mark != null) highlightColor() else Color.Transparent)
+                            .lightClickable(onClickLabel = "Highlight, note and tags") {
+                                navigateTo({ VerseScreen(it, viewModel, ref, verse.text) })
+                            }
                             .padding(horizontal = 12.dp, vertical = 4.dp),
-                    )
+                    ) {
+                        LightText("$number  ${verse.text}", LightTextVariant.Copy)
+                        if (mark?.hasDetails == true) LightText(mark.summary(), LightTextVariant.Superfine)
+                    }
                 }
             }
             passage.copyright?.let { Message(it) }
@@ -269,6 +282,9 @@ private class SettingsScreen(activity: SealedLightActivity, model: BibleViewMode
         val state by model.state.collectAsState()
         Page("Menu", onBack = { goBack() }) {
             LightScrollView(Modifier.weight(1f)) {
+                Action("Highlights") {
+                    navigateTo({ MarksScreen(it, model) }) { ref -> model.openVerse(ref); goBack() }
+                }
                 Action("Translation: ${translationAbbreviation(state.location.translationId)}") { navigateTo({ TranslationsScreen(it, model) }) }
                 Message("Reading text size")
                 listOf("Small", "Medium", "Large").forEachIndexed { index, label ->
@@ -345,6 +361,7 @@ private class AboutScreen(activity: SealedLightActivity, model: BibleViewModel) 
         LightScrollView(Modifier.weight(1f)) {
             Message("Bible Fork 0.1.0 · Open source · No ads or analytics")
             Message("A personal fork of light-bible by natemollica-nm, used under the MIT License. The original author's project doesn't support this version.")
+            Message("Highlights, tags and notes stay in app-private storage on this phone and are never sent anywhere. They are kept when you remove a download, and deleted if you uninstall the tool.")
             Message("KJV and ASV book lists and uncached chapters are requested over HTTPS from bible.helloao.org. The provider receives your IP address and requested translation and chapter. Downloaded chapters are read locally.")
             Message("NIV, NLT, and NKJV are provided online through API.Bible via light-bible-api.nathanmollica.workers.dev. No API key is needed on your phone for these translations. Passages are not cached or available for download.")
             Message("Cloudflare receives your IP address and requested chapter. The service retains IP counters for its last active minute, replaced on the next minute's first request, and monthly request totals to enforce shared reading limits. API.Bible receives the service's requests. No application request logs are kept.")

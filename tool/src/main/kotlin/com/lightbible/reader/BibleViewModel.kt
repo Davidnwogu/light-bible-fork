@@ -10,11 +10,14 @@ import androidx.lifecycle.viewModelScope
 import com.lightbible.reader.data.BibleRepository
 import com.lightbible.reader.data.Book
 import com.lightbible.reader.data.DEFAULT_TRANSLATION_ID
+import com.lightbible.reader.data.MarkStore
 import com.lightbible.reader.data.Passage
 import com.lightbible.reader.data.ReadingLimitException
 import com.lightbible.reader.data.ReadingLocation
 import com.lightbible.reader.data.Translation
+import com.lightbible.reader.data.VerseRef
 import com.lightbible.reader.data.isOnlineOnlyTranslation
+import com.lightbible.reader.data.parseTags
 import com.lightbible.reader.data.translationAbbreviation
 import com.lightbible.reader.data.translationAbbreviations
 import com.thelightphone.sdk.LightViewModel
@@ -48,18 +51,33 @@ data class BibleState(
     val downloadMessage: String? = null,
     /** Verse to scroll to once its chapter is on screen. */
     val targetVerse: Int? = null,
+    val markMessage: String? = null,
 )
 
 class BibleViewModel(
     private val repository: BibleRepository,
     private val preferences: DataStore<Preferences>,
+    private val markStore: MarkStore,
 ) : LightViewModel<Unit>() {
     private val mutableState = MutableStateFlow(BibleState())
     val state = mutableState.asStateFlow()
+    /** Highlighted verses, the same for every translation. */
+    val marks = markStore.marks
     private var readingJob: Job? = null
     private var downloadJob: Job? = null
 
     init {
+        viewModelScope.launch {
+            try {
+                if (!markStore.load()) mutableState.update {
+                    it.copy(markMessage = "Saved highlights could not be read. The old file was kept, and a new one started.")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                mutableState.update { it.copy(markMessage = "Saved highlights could not be opened. Close and reopen Bible Fork.") }
+            }
+        }
         viewModelScope.launch {
             try {
                 val saved = preferences.data.first()
@@ -118,9 +136,48 @@ class BibleViewModel(
 
     fun openChapter(bookId: String, chapter: Int) = open(state.value.location.copy(bookId = bookId, chapter = chapter))
 
+    /** Opens the verse in the current translation, without fetching a chapter that is already open. */
+    fun openVerse(ref: VerseRef) {
+        val current = state.value
+        val location = current.location.copy(bookId = ref.book, chapter = ref.chapter)
+        if (location == current.location && current.passage != null) goToVerse(ref.verse) else open(location, ref.verse)
+    }
+
     fun goToVerse(verse: Int) = mutableState.update { it.copy(targetVerse = verse) }
 
     fun targetReached() = mutableState.update { it.copy(targetVerse = null) }
+
+    fun highlight(ref: VerseRef) = changeMarks { markStore.update(ref) }
+
+    fun removeMark(ref: VerseRef) = changeMarks { markStore.remove(ref) }
+
+    fun setNote(ref: VerseRef, note: String) {
+        // An empty note on a verse that isn't highlighted must not highlight it.
+        if (note.isBlank() && ref !in marks.value) return
+        changeMarks { markStore.update(ref) { it.copy(note = note) } }
+    }
+
+    fun addTags(ref: VerseRef, text: String) {
+        val tags = parseTags(text)
+        if (tags.isNotEmpty()) changeMarks { markStore.update(ref) { it.copy(tags = it.tags + tags) } }
+    }
+
+    fun toggleTag(ref: VerseRef, tag: String) = changeMarks {
+        markStore.update(ref) { it.copy(tags = if (tag in it.tags) it.tags - tag else it.tags + tag) }
+    }
+
+    private fun changeMarks(change: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                change()
+                mutableState.update { it.copy(markMessage = null) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                mutableState.update { it.copy(markMessage = "That change was not saved. Check available storage and try again.") }
+            }
+        }
+    }
 
     fun adjacentChapter(direction: Int): ReadingLocation? {
         val current = state.value
