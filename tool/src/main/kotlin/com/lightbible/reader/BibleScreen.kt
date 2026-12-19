@@ -3,6 +3,7 @@ package com.lightbible.reader
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -46,6 +47,7 @@ import com.lightbible.reader.data.BibleRepository
 import com.lightbible.reader.data.MarkStore
 import com.lightbible.reader.data.Passage
 import com.lightbible.reader.data.ReadingLocation
+import com.lightbible.reader.data.Testament
 import com.lightbible.reader.data.Translation
 import com.lightbible.reader.data.VerseRef
 import com.lightbible.reader.data.isOnlineOnlyTranslation
@@ -92,6 +94,15 @@ class BibleScreen(activity: SealedLightActivity) : LightScreen<Unit, BibleViewMo
         return scroll.second
     }
 
+    // Also kept here, so that going back from the chapter grid returns to the open dropdown.
+    private var pickingBook by mutableStateOf(false)
+    private var openTestament by mutableStateOf<Testament?>(null)
+
+    private fun togglePicker() {
+        pickingBook = !pickingBook
+        openTestament = null
+    }
+
     @Composable
     override fun Content() {
         val state by viewModel.state.collectAsState()
@@ -101,14 +112,20 @@ class BibleScreen(activity: SealedLightActivity) : LightScreen<Unit, BibleViewMo
                     book = state.passage?.book?.name ?: bookName(state.location.bookId),
                     chapter = state.location.chapter,
                     version = translationAbbreviation(state.location.translationId),
-                    onPassage = {
-                        navigateTo({ BooksScreen(it, viewModel, state.books, state.location) }) { verse -> viewModel.goToVerse(verse) }
-                    }.takeIf { state.books.isNotEmpty() && !state.loading },
+                    picking = pickingBook,
+                    onPassage = ::togglePicker.takeIf { pickingBook || (state.books.isNotEmpty() && !state.loading) },
                     onVersion = { navigateTo({ TranslationsScreen(it, viewModel) }) }.takeIf { state.ready },
-                    onPrevious = viewModel.adjacentChapter(-1)?.takeIf { !state.loading }?.let { { viewModel.open(it) } },
-                    onNext = viewModel.adjacentChapter(1)?.takeIf { !state.loading }?.let { { viewModel.open(it) } },
                     onMenu = { navigateTo({ SettingsScreen(it, viewModel) }) }.takeIf { state.ready },
                 )
+                if (pickingBook) {
+                    BookPicker(state.books, state.location.bookId, openTestament, onOpen = { openTestament = it }) { book ->
+                        navigateTo({ ChaptersScreen(it, viewModel, book, state.location) }) { verse ->
+                            pickingBook = false
+                            viewModel.goToVerse(verse)
+                        }
+                    }
+                    return@Column
+                }
                 val swipeThreshold = with(LocalDensity.current) { 56.dp.toPx() }
                 Column(Modifier.weight(1f).pointerInput(state.location, state.loading) {
                     var distance = 0f
@@ -146,6 +163,10 @@ class BibleScreen(activity: SealedLightActivity) : LightScreen<Unit, BibleViewMo
                         }
                     }
                 }
+                ChapterBar(
+                    onPrevious = viewModel.adjacentChapter(-1)?.takeIf { !state.loading }?.let { { viewModel.open(it) } },
+                    onNext = viewModel.adjacentChapter(1)?.takeIf { !state.loading }?.let { { viewModel.open(it) } },
+                )
             }
         }
     }
@@ -198,10 +219,9 @@ private fun ReaderBar(
     book: String,
     chapter: Int,
     version: String,
+    picking: Boolean,
     onPassage: (() -> Unit)?,
     onVersion: (() -> Unit)?,
-    onPrevious: (() -> Unit)?,
-    onNext: (() -> Unit)?,
     onMenu: (() -> Unit)?,
 ) {
     val height = 3f.gridUnitsAsDp()
@@ -209,27 +229,35 @@ private fun ReaderBar(
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             // Only the book name gives way when space is short.
             Row(
-                Modifier.weight(1f, fill = false).height(height).barAction(onPassage, "Choose book, chapter and verse"),
+                Modifier.weight(1f, fill = false).height(height).barAction(onPassage, if (picking) "Close book list" else "Choose book, chapter and verse"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 LightText(book, LightTextVariant.Fine, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                LightText(" $chapter", LightTextVariant.Fine, maxLines = 1)
+                LightText(" $chapter ", LightTextVariant.Fine, maxLines = 1)
+                LightIcon(if (picking) LightIcons.UP else LightIcons.DOWN, size = 1f, contentDescription = null)
             }
             LightText(" · ", LightTextVariant.Fine, maxLines = 1)
             Box(Modifier.height(height).barAction(onVersion, "Choose translation"), contentAlignment = Alignment.Center) {
                 LightText(version, LightTextVariant.Fine, maxLines = 1)
             }
         }
-        BarIcon(LightIcons.BACK, "Previous chapter", onPrevious)
-        BarIcon(LightIcons.ARROW_RIGHT, "Next chapter", onNext)
         BarIcon(LightIcons.ELLIPSES, "Menu", onMenu)
     }
 }
 
+/** Laid out like the SDK's LightBottomBar, which doesn't dim icons and makes only the icon itself tappable. */
 @Composable
-private fun BarIcon(icon: LightIconConfiguration, description: String, onClick: (() -> Unit)?) {
+private fun ChapterBar(onPrevious: (() -> Unit)?, onNext: (() -> Unit)?) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 1f.gridUnitsAsDp()), horizontalArrangement = Arrangement.SpaceBetween) {
+        BarIcon(LightIcons.BACK, "Previous chapter", onPrevious, units = 4f)
+        BarIcon(LightIcons.ARROW_RIGHT, "Next chapter", onNext, units = 4f)
+    }
+}
+
+@Composable
+private fun BarIcon(icon: LightIconConfiguration, description: String, onClick: (() -> Unit)?, units: Float = 3f) {
     Box(
-        Modifier.size(3f.gridUnitsAsDp()).alpha(if (onClick == null) 0.35f else 1f).barAction(onClick, description),
+        Modifier.size(units.gridUnitsAsDp()).alpha(if (onClick == null) 0.35f else 1f).barAction(onClick, description),
         contentAlignment = Alignment.Center,
     ) {
         LightIcon(icon, size = 1.75f, contentDescription = description)

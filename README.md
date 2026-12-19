@@ -18,8 +18,9 @@ doesn't support it. For the version in Light's Tool Library, use the original.
   [HelloAO Bible API](https://bible.helloao.org).
 - NIV 2011, NLT, and NKJV through the hosted API.Bible service, with no key entry
   required on the phone. These editions are online-only and never cached.
-- One top bar with the passage, translation and previous/next arrows; swipes also change chapter.
-- Books grouped by testament, then chapter and verse grids.
+- Passage, translation and menu in the top bar, previous/next arrows at the bottom; swipes also
+  change chapter.
+- Tap the passage for Old and New Testament dropdowns over the reader, then chapter and verse grids.
 - Highlights, tags and notes: tap a verse. They are stored on the phone by book, chapter and
   verse, so they show in every translation. Menu → Highlights lists them and filters by tag.
 - Saved reading position, three text sizes, black/white background.
@@ -127,7 +128,7 @@ Raise `versionCode` in `tool/lighttool.toml` for each install over an earlier on
 Not yet run on a Light Phone III. Tick items off on the phone.
 
 - [ ] Installs next to the original Bible tool, which still opens
-- [ ] Reader bar: passage, translation, arrows and menu are easy to tap; long book names fit
+- [ ] Reader bars: passage, translation, menu and the bottom arrows are easy to tap; long book names fit
 - [ ] Book → chapter → verse lands on the verse
 - [ ] Highlight, note (LightOS keyboard) and tags save, and show after closing and reopening
 - [ ] A highlight shows in KJV and in an online translation

@@ -15,8 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -38,30 +36,27 @@ import com.thelightphone.sdk.ui.lightClickable
 
 private const val GRID_COLUMNS = 6
 
-/** Returns the chosen verse. The chapter itself is already open by then; see [VersesScreen]. */
-internal class BooksScreen(
-    activity: SealedLightActivity,
-    model: BibleViewModel,
-    private val books: List<Book>,
-    private val current: ReadingLocation,
-) : BibleChild<Int>(activity, model) {
-    // Both start closed so that either testament is one tap away, without scrolling.
-    private var open by mutableStateOf<Testament?>(null)
-
-    @Composable
-    override fun Content() = Page("Books", onBack = { goBack() }) {
-        // A new list per section, so opening one starts at its top.
-        key(open) {
-            LazyColumn(Modifier.weight(1f)) {
-                booksByTestament(books).forEach { (testament, group) ->
-                    item(key = testament) {
-                        SectionHeader(testament.title, testament == open) { open = testament.takeUnless { it == open } }
-                    }
-                    if (testament == open) items(group, key = { it.id }) { book ->
-                        Action(book.name, Modifier.padding(start = 16.dp), underline = book.id == current.bookId) {
-                            navigateTo({ ChaptersScreen(it, model, book, current) }) { verse -> goBack(verse) }
-                        }
-                    }
+/**
+ * The two testaments as dropdowns, shown over the reader below its top bar. At most one is open,
+ * so the other stays in view or one scroll away.
+ */
+@Composable
+internal fun ColumnScope.BookPicker(
+    books: List<Book>,
+    currentBookId: String,
+    open: Testament?,
+    onOpen: (Testament?) -> Unit,
+    onPick: (Book) -> Unit,
+) {
+    // A new list per testament, so opening one starts at its top.
+    key(open) {
+        LazyColumn(Modifier.weight(1f)) {
+            booksByTestament(books).forEach { (testament, group) ->
+                item(key = testament) {
+                    SectionHeader(testament.title, testament == open) { onOpen(testament.takeUnless { it == open }) }
+                }
+                if (testament == open) items(group, key = { it.id }) { book ->
+                    Action(book.name, Modifier.padding(start = 16.dp), underline = book.id == currentBookId) { onPick(book) }
                 }
             }
         }
@@ -81,7 +76,8 @@ private fun SectionHeader(title: String, open: Boolean, onClick: () -> Unit) {
     }
 }
 
-private class ChaptersScreen(
+/** Returns the chosen verse. The chapter itself is already open by then; see [VersesScreen]. */
+internal class ChaptersScreen(
     activity: SealedLightActivity,
     model: BibleViewModel,
     private val book: Book,

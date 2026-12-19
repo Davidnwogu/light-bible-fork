@@ -27,22 +27,24 @@ translation. Publishing, a website and a mind map are out of scope.
 
 ### Reader
 
-One bar, then text: `John 3 · KJV` on the left; previous, next and menu icons on the right.
+Top bar: `John 3 · KJV` on the left, menu icon on the right. Then the text, then previous and next
+arrows in a bottom bar. (The arrows were first built into the top bar; moved at the owner's request.)
 
 - Tapping the book and chapter opens book selection. Tapping the version opens translations.
-- The arrows sit together so "previous" isn't mistaken for a back button, which a first screen
-  shouldn't have. They are dimmed and inactive while loading or at either end of the Bible.
+- The arrows are dimmed and inactive while loading or at either end of the Bible. The SDK's
+  `LightBottomBar` (v0.4.7) doesn't dim icons, so the reader draws this bar itself.
 - A long book name is shortened; the chapter and version always stay visible.
 - Line breaks in the source text are a small gap, not two empty heading lines.
-- The separate book row and the bottom row are gone. Swiping between chapters stays.
+- The separate book row is gone. Swiping between chapters stays.
 - Opening another screen and coming back keeps the scroll position.
 
 ### Navigation
 
 Books → chapter grid → verse grid → reader at that verse.
 
-- Books: two sections, Old and New Testament, both closed at first, so either is one tap with no
-  scrolling. Opening one closes the other.
+- Books: Old and New Testament dropdowns over the reader, below its top bar, not a separate
+  screen. Tapping the passage opens and closes them. Both start closed, so either is one tap with
+  no scrolling, and opening one closes the other. The bottom bar is hidden meanwhile.
 - Chapter and verse grids: six columns, whole cell tappable, current chapter underlined,
   highlighted verses shaded.
 - Picking a chapter starts loading it, because verse numbers come from the chapter itself. Going
