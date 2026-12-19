@@ -3,8 +3,8 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 sdk="$root/.light-sdk"
-# Official Light SDK 0.2.2. Update deliberately, then rerun lint and tests.
-revision=92b8b862de5be677a3c68146ba98adf5bf19d7cc
+# Official Light SDK 0.4.7. Update deliberately, then rerun lint and tests.
+revision=f42dc89cbe4bfcf8661b3bea8538708b7b311f74
 
 if [[ ! -f "$root/gradle.properties" ]]; then
   echo 'Missing root gradle.properties: Light Dashboard requires it for build preflight.' >&2

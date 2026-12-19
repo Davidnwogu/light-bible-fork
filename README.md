@@ -1,10 +1,16 @@
-# light-bible
+# Light Bible Fork
 
-A distraction-free Bible reader for the Light Phone III, built in Kotlin/Compose
-with the official [Light SDK](https://github.com/lightphone/light-sdk).
+A personal fork of [natemollica-nm/light-bible](https://github.com/natemollica-nm/light-bible),
+a distraction-free Bible reader for the Light Phone III, built in Kotlin/Compose with the
+official [Light SDK](https://github.com/lightphone/light-sdk).
 
-**Status: SDK-based tool, not yet Light-approved or Light-signed.** Approval is
-granted only by Light after its Dashboard build, signing, and review process.
+The fork aims for more reading space, quicker navigation, and highlights, tags and notes that
+apply to every translation. See the
+[phase 1 spec](docs/superpowers/specs/2026-12-19-phase-1-reader-and-highlights.md).
+It installs as **Bible Fork** (`com.davidnwogu.biblefork`), next to the original.
+
+**Status: for personal sideloading.** It isn't submitted to Light, and the original author
+doesn't support it. For the version in Light's Tool Library, use the original.
 
 ## Features
 
@@ -41,9 +47,10 @@ to that store before submission.
 
 ## Native development
 
-The submitted application lives entirely in `tool/`. Its identity, version,
-permissions, and LightOS server are declared in `tool/lighttool.toml`:
-`com.lightbible.reader`, version `2.0.0` / `20001`, server `com.lightos`.
+The application lives entirely in `tool/`. Its identity, version, permissions, and
+LightOS server are declared in `tool/lighttool.toml`: `com.davidnwogu.biblefork`, server
+`com.lightos`. The Kotlin package is still `com.lightbible.reader`, to keep upstream
+changes easy to merge.
 The SDK generates the Android manifest; do not add a custom one.
 
 Light Dashboard also requires the repository-root `gradle.properties` during
@@ -63,8 +70,8 @@ make run      # Install debug APK on an attached Android device
 ```
 
 `scripts/light-gradle.sh` fetches the official SDK into ignored `.light-sdk/`,
-pinned to [SDK commit 92b8b86](https://github.com/lightphone/light-sdk/commit/92b8b862de5be677a3c68146ba98adf5bf19d7cc)
-(SDK 0.2.2). It overlays this repository's `tool/` into the SDK workspace without
+pinned to [SDK commit f42dc89](https://github.com/lightphone/light-sdk/commit/f42dc89cbe4bfcf8661b3bea8538708b7b311f74)
+(SDK 0.4.7). It overlays this repository's `tool/` into the SDK workspace without
 modifying upstream policy, lint, or SDK source. The SDK's own Gradle wrapper and
 version catalog supply build dependencies. To use Android Studio, run the script
 once and open `.light-sdk/` as the project. Update the pinned revision deliberately
@@ -72,7 +79,7 @@ when Light publishes a new SDK, and rerun tests and lint before submitting.
 
 Outputs:
 
-- Debug: `tool/build/outputs/apk/debug/tool-debug.apk` (local Android debug key).
+- Debug: `tool/build/outputs/apk/debug/tool-debug.apk` (Light SDK development key).
 - Release: `tool/build/outputs/apk/release/tool-release-unsigned.apk`.
 - Tests: `tool/build/reports/tests/testDebugUnitTest/`.
 - Lint: `tool/build/reports/lint-results-debug.html`.
@@ -93,7 +100,28 @@ Native Android UI verification requires a connected device or a non-orb machine
 with Light's emulator; Linux orbs cannot run an Android emulator. A browser
 preview of the old Expo app is **not** verification of the native tool.
 
+### Local builds and sideloading
+
+`tool/gradlew-sdk` does the same from a shared clone of the SDK (`~/workspace/light-sdk`,
+or set `LIGHT_SDK_DIR`), using its own worktree at the pinned tag:
+
+```bash
+tool/gradlew-sdk :tool:testDebugUnitTest :tool:lintDebug :tool:assembleDebug
+```
+
+To install on a phone with developer mode on, start the Tool Manager, upload the SDK's
+`docs/sideloading/light_debug_signing_key.txt` under Developer Keys, save the Tool Manager
+key with `tool/scripts/save-device-key.sh`, then use the address the phone shows:
+
+```bash
+JAVA_TOOL_OPTIONS=-Djava.net.preferIPv4Stack=true tool/gradlew-sdk :tool:uploadTool -Pdevice.url=http://lightphone-XXXX.local:54448 -Pdevice.token="$(cat ~/.config/light-phone/device-token.txt)"
+```
+
+Raise `versionCode` in `tool/lighttool.toml` for each install over an earlier one.
+
 ## Tool Library submission
+
+This fork isn't submitted. These are the original project's notes.
 
 Follow Light's [submission instructions](https://github.com/lightphone/light-sdk#submitting-your-tool)
 and [Tool Guidelines](https://github.com/lightphone/light-sdk/blob/main/TOOL_GUIDELINES.md).

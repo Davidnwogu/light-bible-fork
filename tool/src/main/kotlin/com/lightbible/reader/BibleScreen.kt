@@ -272,7 +272,7 @@ private class TextScreen(activity: SealedLightActivity, model: BibleViewModel, p
             onBack = { goBack() },
             keyboardOptionsFlow = rememberKeyboardOptions(),
             singleLine = true,
-            initialCaps = false,
+            autoCapitalize = false,
             submitLabel = "SAVE",
         )
     }
