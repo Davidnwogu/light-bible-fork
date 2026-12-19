@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -162,7 +163,10 @@ class BibleScreen(activity: SealedLightActivity) : LightScreen<Unit, BibleViewMo
         LightScrollView(Modifier.fillMaxSize(), scrollState = scrollState) {
             passage.verses.forEach { verse ->
                 val number = verse.number
-                if (number == null) {
+                if (number == null && verse.text.isBlank()) {
+                    // A line break. As heading text it would take two empty lines.
+                    Spacer(Modifier.height(8.dp))
+                } else if (number == null) {
                     LightText(verse.text, LightTextVariant.Heading, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp))
                 } else {
                     val ref = VerseRef(passage.book.id, passage.number, number)

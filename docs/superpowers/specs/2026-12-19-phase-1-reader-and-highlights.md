@@ -33,6 +33,7 @@ One bar, then text: `John 3 · KJV` on the left; previous, next and menu icons o
 - The arrows sit together so "previous" isn't mistaken for a back button, which a first screen
   shouldn't have. They are dimmed and inactive while loading or at either end of the Bible.
 - A long book name is shortened; the chapter and version always stay visible.
+- Line breaks in the source text are a small gap, not two empty heading lines.
 - The separate book row and the bottom row are gone. Swiping between chapters stays.
 - Opening another screen and coming back keeps the scroll position.
 
