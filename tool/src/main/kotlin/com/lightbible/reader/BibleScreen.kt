@@ -1,17 +1,20 @@
 package com.lightbible.reader
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -21,16 +24,21 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.lightbible.reader.data.BibleRepository
 import com.lightbible.reader.data.Book
+import com.lightbible.reader.data.ESV_BOOKS
+import com.lightbible.reader.data.Passage
 import com.lightbible.reader.data.ReadingLocation
 import com.lightbible.reader.data.Translation
 import com.lightbible.reader.data.isOnlineOnlyTranslation
@@ -41,6 +49,8 @@ import com.thelightphone.sdk.SealedLightActivity
 import com.thelightphone.sdk.SimpleLightScreen
 import com.thelightphone.sdk.rememberKeyboardOptions
 import com.thelightphone.sdk.ui.LightBarButton
+import com.thelightphone.sdk.ui.LightIcon
+import com.thelightphone.sdk.ui.LightIconConfiguration
 import com.thelightphone.sdk.ui.LightIcons
 import com.thelightphone.sdk.ui.LightScrollView
 import com.thelightphone.sdk.ui.LightText
@@ -52,6 +62,7 @@ import com.thelightphone.sdk.ui.LightThemeController
 import com.thelightphone.sdk.ui.LightThemeTokens
 import com.thelightphone.sdk.ui.LightTopBar
 import com.thelightphone.sdk.ui.LightTopBarCenter
+import com.thelightphone.sdk.ui.gridUnitsAsDp
 import com.thelightphone.sdk.ui.lightClickable
 
 @InitialScreen
@@ -59,23 +70,31 @@ class BibleScreen(activity: SealedLightActivity) : LightScreen<Unit, BibleViewMo
     override val viewModelClass = BibleViewModel::class.java
     override fun createViewModel() = BibleViewModel(BibleRepository(lightContext.filesDir), lightContext.dataStore)
 
+    // Kept here because another screen on top removes this one from composition, and its scroll position.
+    private var scroll = ReadingLocation("", "", 0) to ScrollState(0)
+
+    private fun scrollFor(location: ReadingLocation): ScrollState {
+        if (scroll.first != location) scroll = location to ScrollState(0)
+        return scroll.second
+    }
+
     @Composable
     override fun Content() {
         val state by viewModel.state.collectAsState()
         BibleTheme {
             Column(Modifier.fillMaxSize().background(LightThemeTokens.colors.background)) {
-                LightTopBar(
-                    center = LightTopBarCenter.Text("BIBLE · ${translationAbbreviation(state.location.translationId)}"),
-                    rightButton = LightBarButton.LightIcon(LightIcons.SETTINGS, contentDescription = "Settings", onClick = {
-                        if (state.ready) navigateTo({ SettingsScreen(it, viewModel) })
-                    }),
+                ReaderBar(
+                    book = state.passage?.book?.name ?: ESV_BOOKS.find { it.id == state.location.bookId }?.name.orEmpty(),
+                    chapter = state.location.chapter,
+                    version = translationAbbreviation(state.location.translationId),
+                    onPassage = {
+                        navigateTo({ BooksScreen(it, viewModel, state.books, state.location.translationId) }) { location -> viewModel.open(location) }
+                    }.takeIf { state.books.isNotEmpty() && !state.loading },
+                    onVersion = { navigateTo({ TranslationsScreen(it, viewModel) }) }.takeIf { state.ready },
+                    onPrevious = viewModel.adjacentChapter(-1)?.takeIf { !state.loading }?.let { { viewModel.open(it) } },
+                    onNext = viewModel.adjacentChapter(1)?.takeIf { !state.loading }?.let { { viewModel.open(it) } },
+                    onMenu = { navigateTo({ SettingsScreen(it, viewModel) }) }.takeIf { state.ready },
                 )
-                Action(
-                    state.passage?.let { "${it.book.name} ${it.number} ▾" } ?: "Choose book and chapter",
-                    enabled = state.books.isNotEmpty() && !state.loading,
-                ) {
-                    navigateTo({ BooksScreen(it, viewModel, state.books, state.location.translationId) }) { viewModel.open(it) }
-                }
                 val swipeThreshold = with(LocalDensity.current) { 56.dp.toPx() }
                 Column(Modifier.weight(1f).pointerInput(state.location, state.loading) {
                     var distance = 0f
@@ -107,33 +126,77 @@ class BibleScreen(activity: SealedLightActivity) : LightScreen<Unit, BibleViewMo
                                     LocalDensity provides Density(density.density, density.fontScale * scale),
                                     LocalLayoutDirection provides if (passage.translation.textDirection == "rtl") LayoutDirection.Rtl else LayoutDirection.Ltr,
                                 ) {
-                                    LightScrollView(Modifier.fillMaxSize(), scrollState = rememberScrollState()) {
-                                        passage.verses.forEach { verse ->
-                                            LightText(
-                                                text = if (verse.number == null) verse.text else "${verse.number}  ${verse.text}",
-                                                variant = if (verse.number == null) LightTextVariant.Heading else LightTextVariant.Copy,
-                                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                                            )
-                                        }
-                                        passage.copyright?.let { Message(it) }
-                                    }
+                                    PassageText(passage, scrollFor(state.location))
                                 }
                             }
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth()) {
-                    Action("Previous", Modifier.weight(1f), enabled = !state.loading && viewModel.adjacentChapter(-1) != null) {
-                        viewModel.adjacentChapter(-1)?.let(viewModel::open)
-                    }
-                    Action("Next", Modifier.weight(1f), enabled = !state.loading && viewModel.adjacentChapter(1) != null) {
-                        viewModel.adjacentChapter(1)?.let(viewModel::open)
-                    }
-                }
             }
         }
     }
+
+    @Composable
+    private fun PassageText(passage: Passage, scrollState: ScrollState) {
+        LightScrollView(Modifier.fillMaxSize(), scrollState = scrollState) {
+            passage.verses.forEach { verse ->
+                LightText(
+                    text = if (verse.number == null) verse.text else "${verse.number}  ${verse.text}",
+                    variant = if (verse.number == null) LightTextVariant.Heading else LightTextVariant.Copy,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+            }
+            passage.copyright?.let { Message(it) }
+        }
+    }
 }
+
+/** A null action shows the control dimmed and inactive. */
+@Composable
+private fun ReaderBar(
+    book: String,
+    chapter: Int,
+    version: String,
+    onPassage: (() -> Unit)?,
+    onVersion: (() -> Unit)?,
+    onPrevious: (() -> Unit)?,
+    onNext: (() -> Unit)?,
+    onMenu: (() -> Unit)?,
+) {
+    val height = 3f.gridUnitsAsDp()
+    Row(Modifier.fillMaxWidth().height(height).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            // Only the book name gives way when space is short.
+            Row(
+                Modifier.weight(1f, fill = false).height(height).barAction(onPassage, "Choose book, chapter and verse"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LightText(book, LightTextVariant.Fine, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                LightText(" $chapter", LightTextVariant.Fine, maxLines = 1)
+            }
+            LightText(" · ", LightTextVariant.Fine, maxLines = 1)
+            Box(Modifier.height(height).barAction(onVersion, "Choose translation"), contentAlignment = Alignment.Center) {
+                LightText(version, LightTextVariant.Fine, maxLines = 1)
+            }
+        }
+        BarIcon(LightIcons.BACK, "Previous chapter", onPrevious)
+        BarIcon(LightIcons.ARROW_RIGHT, "Next chapter", onNext)
+        BarIcon(LightIcons.ELLIPSES, "Menu", onMenu)
+    }
+}
+
+@Composable
+private fun BarIcon(icon: LightIconConfiguration, description: String, onClick: (() -> Unit)?) {
+    Box(
+        Modifier.size(3f.gridUnitsAsDp()).alpha(if (onClick == null) 0.35f else 1f).barAction(onClick, description),
+        contentAlignment = Alignment.Center,
+    ) {
+        LightIcon(icon, size = 1.75f, contentDescription = description)
+    }
+}
+
+private fun Modifier.barAction(onClick: (() -> Unit)?, label: String): Modifier =
+    lightClickable(enabled = onClick != null, onClickLabel = label, role = Role.Button) { onClick?.invoke() }
 
 // Child screens borrow the root reader's model; only the root owns its lifetime.
 private abstract class BibleChild<R>(activity: SealedLightActivity, protected val model: BibleViewModel) : SimpleLightScreen<R>(activity) {
@@ -206,7 +269,7 @@ private class SettingsScreen(activity: SealedLightActivity, model: BibleViewMode
     @Composable
     override fun Content() {
         val state by model.state.collectAsState()
-        Page("Settings", onBack = { goBack() }) {
+        Page("Menu", onBack = { goBack() }) {
             LightScrollView(Modifier.weight(1f)) {
                 Action("Translation: ${translationAbbreviation(state.location.translationId)}") { navigateTo({ TranslationsScreen(it, model) }) }
                 Message("Reading text size")
@@ -280,9 +343,10 @@ private class TextScreen(activity: SealedLightActivity, model: BibleViewModel, p
 
 private class AboutScreen(activity: SealedLightActivity, model: BibleViewModel) : BibleChild<Unit>(activity, model) {
     @Composable
-    override fun Content() = Page("About Bible", onBack = { goBack() }) {
+    override fun Content() = Page("About Bible Fork", onBack = { goBack() }) {
         LightScrollView(Modifier.weight(1f)) {
-            Message("Bible 2.0.0 · Open source · No ads or analytics")
+            Message("Bible Fork 0.1.0 · Open source · No ads or analytics")
+            Message("A personal fork of light-bible by natemollica-nm, used under the MIT License. The original author's project doesn't support this version.")
             Message("KJV and ASV book lists and uncached chapters are requested over HTTPS from bible.helloao.org. The provider receives your IP address and requested translation and chapter. Downloaded chapters are read locally.")
             Message("NIV, NLT, and NKJV are provided online through API.Bible via light-bible-api.nathanmollica.workers.dev. No API key is needed on your phone for these translations. Passages are not cached or available for download.")
             Message("Cloudflare receives your IP address and requested chapter. The service retains IP counters for its last active minute, replaced on the next minute's first request, and monthly request totals to enforce shared reading limits. API.Bible receives the service's requests. No application request logs are kept.")
