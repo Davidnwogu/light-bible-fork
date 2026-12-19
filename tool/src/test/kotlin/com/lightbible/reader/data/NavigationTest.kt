@@ -36,4 +36,10 @@ class NavigationTest {
         assertNull(nearestVerse(listOf(Verse(1, "a"), Verse(5, "e")), 3))
         assertNull(nearestVerse(emptyList(), 3))
     }
+
+    @Test
+    fun poetryKeepsItsLinesWithoutBlankOnesBetween() {
+        assertEquals("Make haste,\nAnd be thou\nUpon the mountains", withoutBlankLines("Make haste,\n\nAnd be thou\n \n\nUpon the mountains"))
+        assertEquals("One line", withoutBlankLines("One line"))
+    }
 }

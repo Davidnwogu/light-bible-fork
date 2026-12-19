@@ -51,6 +51,7 @@ import com.lightbible.reader.data.VerseRef
 import com.lightbible.reader.data.isOnlineOnlyTranslation
 import com.lightbible.reader.data.nearestVerse
 import com.lightbible.reader.data.translationAbbreviation
+import com.lightbible.reader.data.withoutBlankLines
 import com.thelightphone.sdk.InitialScreen
 import com.thelightphone.sdk.LightScreen
 import com.thelightphone.sdk.SealedLightActivity
@@ -171,16 +172,17 @@ class BibleScreen(activity: SealedLightActivity) : LightScreen<Unit, BibleViewMo
                 } else {
                     val ref = VerseRef(passage.book.id, passage.number, number)
                     val mark = marks[ref]
+                    val text = withoutBlankLines(verse.text)
                     Column(
                         Modifier.fillMaxWidth()
                             .onPlaced { offsets[number] = it.positionInParent().y.roundToInt() }
                             .background(if (mark != null) highlightColor() else Color.Transparent)
                             .lightClickable(onClickLabel = "Highlight, note and tags") {
-                                navigateTo({ VerseScreen(it, viewModel, ref, verse.text) })
+                                navigateTo({ VerseScreen(it, viewModel, ref, text) })
                             }
                             .padding(horizontal = 12.dp, vertical = 4.dp),
                     ) {
-                        LightText("$number  ${verse.text}", LightTextVariant.Copy)
+                        LightText("$number  $text", LightTextVariant.Copy)
                         if (mark?.hasDetails == true) LightText(mark.summary(), LightTextVariant.Superfine)
                     }
                 }

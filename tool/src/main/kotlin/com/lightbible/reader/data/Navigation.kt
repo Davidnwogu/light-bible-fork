@@ -23,3 +23,8 @@ internal fun booksByTestament(books: List<Book>): List<Pair<Testament, List<Book
  */
 internal fun nearestVerse(verses: List<Verse>, wanted: Int): Int? =
     if (wanted <= 1) null else verses.mapNotNull { it.number }.filter { it <= wanted }.maxOrNull()?.takeIf { it > 1 }
+
+private val blankLines = Regex("\\s*\\n\\s*")
+
+/** Some translations put an empty line after every line of poetry, which wastes the small screen. */
+internal fun withoutBlankLines(text: String): String = text.replace(blankLines, "\n")
