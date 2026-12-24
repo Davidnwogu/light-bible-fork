@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Runs the pinned SDK worktree's Gradle for this tool. Copy to <repo>/tool/gradlew-sdk.
+# Usage: tool/gradlew-sdk :tool:testDebugUnitTest | :tool:assembleDebug | :tool:uploadTool ...
+set -euo pipefail
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+"$DIR/scripts/sdk-worktree.sh"
+TAG="${LIGHT_SDK_TAG:-v0.4.7}"
+WORKTREE="${WORKTREE:-$HOME/workspace/light-sdk-$TAG-biblefork}"
+# The Android Gradle jlink transform fails on newer JDKs (seen on 26); build with JDK 17.
+export JAVA_HOME="${LIGHT_JAVA_HOME:-$(/usr/libexec/java_home -v 17)}"
+export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
+exec "$WORKTREE/gradlew" -p "$WORKTREE" -DlightSdk.toolOnly=true "$@"

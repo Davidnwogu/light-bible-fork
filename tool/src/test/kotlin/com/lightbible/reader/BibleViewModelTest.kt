@@ -6,12 +6,16 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.ViewModelStore
 import com.lightbible.reader.data.BibleRepository
+import com.lightbible.reader.data.MarkStore
 import com.lightbible.reader.data.ReadingLocation
+import com.lightbible.reader.data.VerseMark
+import com.lightbible.reader.data.VerseRef
 import java.io.File
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -80,6 +84,92 @@ class BibleViewModelTest {
         }
     }
 
+    @Test
+    fun verseTargetWaitsForItsChapterAndClearsOnceReached() = runBlocking {
+        withReader { create ->
+            val requests = mutableListOf<String>()
+            val model = create { url -> synchronized(requests) { requests += url }; response(url) }
+            model.awaitPassage("GEN", 1)
+            model.openVerse(VerseRef("REV", 3, 20))
+            model.awaitPassage("REV", 3)
+            assertEquals(20, model.state.value.targetVerse)
+            model.targetReached()
+            assertNull(model.state.value.targetVerse)
+            // The chapter is already open, so only the target changes.
+            val before = synchronized(requests) { requests.size }
+            model.openVerse(VerseRef("REV", 3, 5))
+            assertEquals(5, model.state.value.targetVerse)
+            assertEquals("REV", model.state.value.passage?.book?.id)
+            assertEquals(before, synchronized(requests) { requests.size })
+            // Ordinary navigation drops a target that was never reached.
+            model.open(ReadingLocation("eng_kjv", "GEN", 1))
+            model.awaitPassage("GEN", 1)
+            assertNull(model.state.value.targetVerse)
+        }
+    }
+
+    @Test
+    fun verseTargetIsDroppedWhenItsChapterDoesNotExist() = runBlocking {
+        withReader { create ->
+            val model = create(::response)
+            model.awaitPassage("GEN", 1)
+            model.openVerse(VerseRef("REV", 99, 7))
+            model.awaitPassage("REV", 3)
+            assertNull(model.state.value.targetVerse)
+        }
+    }
+
+    @Test
+    fun markMadeInOneTranslationShowsInAnotherAndOutlivesReopeningAndDownloads() = runBlocking {
+        withReader { create ->
+            val ref = VerseRef("GEN", 1, 1)
+            val model = create(::response)
+            model.awaitPassage("GEN", 1)
+            model.addTags(ref, "#Creation, beginnings")
+            model.setNote(ref, "In the beginning")
+            model.awaitMark { it[ref]?.note == "In the beginning" }
+            model.open(ReadingLocation("eng_asv", "GEN", 1))
+            withTimeout(10_000) { model.state.first { !it.loading && it.passage?.translation?.id == "eng_asv" } }
+            assertEquals(listOf("creation", "beginnings"), model.marks.value[ref]?.tags)
+            model.removeDownload("eng_asv")
+            withTimeout(10_000) { model.state.first { it.downloadMessage?.startsWith("Removed") == true } }
+
+            val reopened = create(::response)
+            reopened.awaitMark { it[ref]?.tags == listOf("creation", "beginnings") }
+            reopened.toggleTag(ref, "creation")
+            reopened.awaitMark { it[ref]?.tags == listOf("beginnings") }
+            reopened.removeMark(ref)
+            reopened.awaitMark { it.isEmpty() }
+        }
+    }
+
+    @Test
+    fun emptyNoteOrTagDoesNotHighlightAVerse() = runBlocking {
+        withReader { create ->
+            val model = create(::response)
+            model.awaitPassage("GEN", 1)
+            model.setNote(VerseRef("GEN", 1, 1), "  ")
+            model.addTags(VerseRef("GEN", 1, 2), " # ")
+            model.highlight(VerseRef("GEN", 1, 3))
+            model.awaitMark { it.isNotEmpty() }
+            assertEquals(setOf(VerseRef("GEN", 1, 3)), model.marks.value.keys)
+        }
+    }
+
+    @Test
+    fun unreadableHighlightsAreReportedAndReadingStillWorks() = runBlocking {
+        withReader(savedMarks = "not json") { create ->
+            val model = create(::response)
+            model.awaitPassage("GEN", 1)
+            withTimeout(10_000) { model.state.first { it.markMessage != null } }
+            assertTrue(model.marks.value.isEmpty())
+        }
+    }
+
+    private suspend fun BibleViewModel.awaitMark(condition: (Map<VerseRef, VerseMark>) -> Boolean) {
+        withTimeout(10_000) { marks.first(condition) }
+    }
+
     private suspend fun BibleViewModel.awaitPassage(book: String, chapter: Int) {
         withTimeout(10_000) {
             state.first { !it.loading && it.passage?.book?.id == book && it.passage.number == chapter }
@@ -88,6 +178,7 @@ class BibleViewModelTest {
 
     private suspend fun withReader(
         initialLocation: ReadingLocation? = null,
+        savedMarks: String? = null,
         block: suspend (create: (suspend (String) -> String) -> BibleViewModel) -> Unit,
     ) {
         Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -96,6 +187,7 @@ class BibleViewModelTest {
         val preferences = PreferenceDataStoreFactory.create(scope = scope) { File(directory, "reader.preferences_pb") }
         val models = ViewModelStore()
         try {
+            savedMarks?.let { File(directory, "verse-marks-v1.json").writeText(it) }
             initialLocation?.let { location ->
                 preferences.edit {
                     it[stringPreferencesKey("translation")] = location.translationId
@@ -105,7 +197,7 @@ class BibleViewModelTest {
             }
             block { fetch ->
                 models.clear()
-                BibleViewModel(BibleRepository(directory) { url, _ -> fetch(url) }, preferences).also {
+                BibleViewModel(BibleRepository(directory) { url, _ -> fetch(url) }, preferences, MarkStore(directory)).also {
                     models.put("reader", it)
                 }
             }
