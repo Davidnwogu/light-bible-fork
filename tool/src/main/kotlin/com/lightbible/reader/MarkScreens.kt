@@ -17,6 +17,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.davidnwogu.texteditor.LongFormEditor
+import com.davidnwogu.texteditor.LongFormEditorState
 import com.lightbible.reader.data.ESV_BOOKS
 import com.lightbible.reader.data.VerseMark
 import com.lightbible.reader.data.VerseRef
@@ -64,15 +66,61 @@ internal class VerseScreen(
                     }
                 }
                 Action(if (mark?.note.isNullOrBlank()) "Add note" else "Edit note") {
-                    editText("Note", mark?.note.orEmpty(), submitLabel = "SAVE") {
-                        if (it is LightTextEditResult.Submitted) model.setNote(ref, it.text)
-                    }
+                    navigateTo({ NoteScreen(it, model, ref, saved = mark?.note.orEmpty()) })
                 }
                 mark?.note?.takeIf { it.isNotBlank() }?.let { Message(it) }
                 Action("Tags") { navigateTo({ TagsScreen(it, model, ref) }) }
                 mark?.tags?.takeIf { it.isNotEmpty() }?.let { tags -> Message(tags.joinToString("  ") { "#$it" }) }
                 mark?.let { Message("Added ${it.addedAt.substringBefore('T')}") }
             }
+        }
+    }
+}
+
+/**
+ * Whether closing the editor would lose text. [cleared] is what CLEAR removed, if nothing was typed
+ * since: that tap may have been a mistake. Spaces around a note aren't saved, so they don't count.
+ */
+internal fun hasUnsavedNote(saved: String, typed: String, cleared: String? = null): Boolean {
+    val atStake = typed.ifBlank { cleared.orEmpty() }.trim()
+    return atStake.isNotEmpty() && atStake != saved.trim()
+}
+
+/** A verse's note in the shared editor. Closing it with unsaved text asks first. */
+private class NoteScreen(
+    private val activity: SealedLightActivity,
+    model: BibleViewModel,
+    private val ref: VerseRef,
+    private val saved: String,
+) : BibleChild<Unit>(activity, model) {
+    private val editor = LongFormEditorState(saved)
+    private var confirming by mutableStateOf(false)
+    private var closed = false
+
+    // Once only: a double tap would also close the verse behind this screen.
+    private fun close(save: Boolean = false) {
+        if (closed) return
+        closed = true
+        if (save) model.setNote(ref, editor.text.text.toString())
+        goBack()
+    }
+
+    @Composable
+    override fun Content() {
+        if (confirming) Page("Discard changes?", onBack = { confirming = false }) {
+            Message("What you typed isn't saved.")
+            Action("Discard") { close() }
+            Action("Keep writing") { confirming = false }
+        } else BibleTheme {
+            LongFormEditor(
+                title = "Note",
+                state = editor,
+                vibrator = activity.vibrator,
+                onSubmit = { close(save = true) },
+                onClose = {
+                    if (hasUnsavedNote(saved, editor.text.text.toString(), editor.clearedText)) confirming = true else close()
+                },
+            )
         }
     }
 }

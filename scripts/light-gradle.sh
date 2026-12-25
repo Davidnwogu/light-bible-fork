@@ -21,6 +21,7 @@ if [[ "$(git -C "$sdk" rev-parse HEAD 2>/dev/null || true)" != "$revision" ]]; t
     rm "$sdk/tool"
     git -C "$sdk" restore --worktree tool
   fi
+  git -C "$sdk" restore --worktree settings.gradle.kts 2>/dev/null || true # drop the editor line added below
   git -C "$sdk" checkout --quiet --detach FETCH_HEAD
 fi
 # Build our tool against unmodified upstream SDK/plugin/lint modules, just as
@@ -29,4 +30,13 @@ if [[ ! -L "$sdk/tool" ]]; then
   rm -rf "$sdk/tool"
   ln -s ../tool "$sdk/tool"
 fi
+# The shared text editor is a module from its own private repo, so this only builds where that exists.
+editor="${LIGHT_TEXT_EDITOR_DIR:-$HOME/workspace/light-text-editor}"
+if [[ ! -f "$editor/editor/build.gradle.kts" ]]; then
+  echo "Missing the shared text editor in $editor: clone light-text-editor there or set LIGHT_TEXT_EDITOR_DIR." >&2
+  exit 1
+fi
+editor="$(cd "$editor" && pwd)"
+git -C "$sdk" restore --worktree settings.gradle.kts
+printf '\ninclude(":light-text-editor"); project(":light-text-editor").projectDir = file("%s/editor")\n' "$editor" >> "$sdk/settings.gradle.kts"
 exec "$sdk/gradlew" -p "$sdk" -DlightSdk.toolOnly=true --no-daemon --max-workers=2 "$@"

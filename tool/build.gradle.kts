@@ -77,6 +77,7 @@ kotlin {
 
 dependencies {
     implementation(project(":sdk:client"))
+    implementation(project(":light-text-editor")) // added to the build by the scripts that run Gradle
     testImplementation(kotlin("test-junit"))
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
 }
