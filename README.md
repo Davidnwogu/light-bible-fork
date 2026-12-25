@@ -130,18 +130,18 @@ Raise `versionCode` in `tool/lighttool.toml` for each install over an earlier on
 
 ### Device checklist
 
-Not yet run on a Light Phone III. Tick items off on the phone.
+Tick items off on the phone. The ticked ones were confirmed on the LP3 with 0.2.0, 2026-12-25.
 
 - [ ] Installs next to the original Bible tool, which still opens
 - [ ] Reader bars: passage, translation, menu and the bottom arrows are easy to tap; long book names fit
 - [ ] Book → chapter → verse lands on the verse
-- [ ] Highlight, note and tags save, and show after closing and reopening
-- [ ] A long note keeps the line being typed in sight, and dragging scrolls
-- [ ] Note: ✕ with unsaved text asks first; ⋯ copies, pastes, clears and undoes; "- " starts a bullet
+- [x] Highlight, note and tags save, and show after closing and reopening
+- [x] A long note keeps the line being typed in sight, and dragging scrolls
+- [x] Note: ✕ with unsaved text asks first; ⋯ copies, pastes, clears and undoes; "- " starts a bullet
 - [ ] A highlight shows in KJV and in an online translation
 - [ ] Scrolling doesn't open verses by accident
 - [ ] White background, and all three text sizes
-- [ ] Highlights survive installing a newer build
+- [x] Highlights survive installing a newer build
 
 ## Tool Library submission
 
