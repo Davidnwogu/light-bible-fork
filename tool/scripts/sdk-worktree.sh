@@ -27,3 +27,20 @@ if ! grep -qxF "$LINE" "$WORKTREE/settings.gradle.kts"; then
   fi
   printf '\n%s\n' "$LINE" >> "$WORKTREE/settings.gradle.kts"
 fi
+
+# The shared text editor, built from its own repo as a module. Whatever is checked out there is used.
+EDITOR_DIR="${LIGHT_TEXT_EDITOR_DIR:-$HOME/workspace/light-text-editor}"
+if [ ! -f "$EDITOR_DIR/editor/build.gradle.kts" ]; then
+  echo "error: the shared text editor isn't in $EDITOR_DIR; clone light-text-editor there or set LIGHT_TEXT_EDITOR_DIR" >&2
+  exit 1
+fi
+EDITOR_DIR="$(cd "$EDITOR_DIR" && pwd)"
+LINE="include(\":light-text-editor\"); project(\":light-text-editor\").projectDir = file(\"$EDITOR_DIR/editor\")"
+if ! grep -qxF "$LINE" "$WORKTREE/settings.gradle.kts"; then
+  # one line per worktree, so pointing at another folder replaces it
+  SETTINGS="$(grep -vF '":light-text-editor"' "$WORKTREE/settings.gradle.kts")"
+  printf '%s\n\n%s\n' "$SETTINGS" "$LINE" > "$WORKTREE/settings.gradle.kts"
+fi
+CHANGES=""
+[ -z "$(git -C "$EDITOR_DIR" status --porcelain -- editor)" ] || CHANGES=", with uncommitted changes"
+echo "light-text-editor: $(git -C "$EDITOR_DIR" log -1 --format='%h %s')$CHANGES" >&2

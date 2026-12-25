@@ -393,7 +393,7 @@ private class AboutScreen(activity: SealedLightActivity, model: BibleViewModel) 
     @Composable
     override fun Content() = Page("About Bible Fork", onBack = { goBack() }) {
         LightScrollView(Modifier.weight(1f)) {
-            Message("Bible Fork 0.1.0 · Open source · No ads or analytics")
+            Message("Bible Fork 0.2.0 · Open source · No ads or analytics")
             Message("A personal fork of light-bible by natemollica-nm, used under the MIT License. The original author's project doesn't support this version.")
             Message("Highlights, tags and notes stay in app-private storage on this phone and are never sent anywhere. They are kept when you remove a download, and deleted if you uninstall the tool.")
             Message("KJV and ASV book lists and uncached chapters are requested over HTTPS from bible.helloao.org. The provider receives your IP address and requested translation and chapter. Downloaded chapters are read locally.")

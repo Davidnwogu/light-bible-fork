@@ -23,6 +23,7 @@ doesn't support it. For the version in Light's Tool Library, use the original.
 - Tap the passage for Old and New Testament dropdowns over the reader, then chapter and verse grids.
 - Highlights, tags and notes: tap a verse. They are stored on the phone by book, chapter and
   verse, so they show in every translation. Menu → Highlights lists them and filters by tag.
+  Notes have an editor that scrolls, with copy, paste, clear and bullet lists.
 - Saved reading position, three text sizes, black/white background.
 - Cache-first KJV/ASV reading and resumable, cancellable full-translation downloads.
 - Optional ESV using the reader's own Crossway API key; ESV is online-only and
@@ -62,6 +63,10 @@ build preflight. Keep its `sdkGroup` and `sdkVersion` aligned with the SDK pinne
 in `scripts/light-gradle.sh`; the ignored `.light-sdk/gradle.properties` used by
 local builds does not replace this published submission file.
 
+**This fork can't be built from this repo alone.** The note editor is a module from a private repo,
+`light-text-editor`, which must be in `~/workspace/light-text-editor` (or `LIGHT_TEXT_EDITOR_DIR`). The
+GitHub workflows that build the tool fail without it.
+
 Prerequisites: Git, Java 17, and Android SDK platform 36/build-tools 36.0.0.
 The existing `.mise.toml` installs the toolchain; `make deps` automates setup on
 Linux orbs and accepts Android SDK licenses non-interactively.
@@ -76,7 +81,7 @@ make run      # Install debug APK on an attached Android device
 `scripts/light-gradle.sh` fetches the official SDK into ignored `.light-sdk/`,
 pinned to [SDK commit f42dc89](https://github.com/lightphone/light-sdk/commit/f42dc89cbe4bfcf8661b3bea8538708b7b311f74)
 (SDK 0.4.7). It overlays this repository's `tool/` into the SDK workspace without
-modifying upstream policy, lint, or SDK source. The SDK's own Gradle wrapper and
+modifying upstream policy, lint, or SDK source, and adds the note editor to the build. The SDK's own Gradle wrapper and
 version catalog supply build dependencies. To use Android Studio, run the script
 once and open `.light-sdk/` as the project. Update the pinned revision deliberately
 when Light publishes a new SDK, and rerun tests and lint before submitting.
@@ -130,7 +135,9 @@ Not yet run on a Light Phone III. Tick items off on the phone.
 - [ ] Installs next to the original Bible tool, which still opens
 - [ ] Reader bars: passage, translation, menu and the bottom arrows are easy to tap; long book names fit
 - [ ] Book → chapter → verse lands on the verse
-- [ ] Highlight, note (LightOS keyboard) and tags save, and show after closing and reopening
+- [ ] Highlight, note and tags save, and show after closing and reopening
+- [ ] A long note keeps the line being typed in sight, and dragging scrolls
+- [ ] Note: ✕ with unsaved text asks first; ⋯ copies, pastes, clears and undoes; "- " starts a bullet
 - [ ] A highlight shows in KJV and in an online translation
 - [ ] Scrolling doesn't open verses by accident
 - [ ] White background, and all three text sizes
